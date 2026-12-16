@@ -1,0 +1,476 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Ciclo</title>
+<meta name="claude:search" content="App per telefono per tracciare il ciclo mestruale, con barra di navigazione in basso. Nella schermata Oggi un anello mostra giorno e fase del ciclo; nel Calendario si segnano i giorni di flusso con un tocco e si vedono le previsioni di prossimi cicli e finestra fertile; un pannello dal basso raccoglie flusso, sintomi, umore e note. Statistiche con storico dei cicli. Un period tracker pulito dai colori neutri, grafite e bianco.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#121416);--ink:light-dark(#1c1f22,#eceef0);--mut:light-dark(#6f7478,#9ba1a5);--hero:light-dark(#23272b,#1a1d20);--rose:light-dark(#d8483b,#ef6a5d);--soft:light-dark(#f2f3f2,#212427);--teal:light-dark(#2f6fb8,#7fb3f0);--tealbg:light-dark(#e3edf8,#1b2a3b);--line:light-dark(#e4e6e5,#30343a);--card:light-dark(#fff,#1a1c1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,sans-serif;overflow:hidden;display:flex;flex-direction:column}
+button{font:inherit;color:inherit;cursor:pointer;background:none;border:0;padding:0}
+button:focus-visible,input:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+input,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--soft);border:0;border-radius:14px;padding:12px 14px;width:100%}
+.view{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.pad{padding:20px max(20px,env(safe-area-inset-right,0px)) 32px max(20px,env(safe-area-inset-left,0px));max-width:560px;margin:0 auto}
+h1{margin:0;font-size:32px;line-height:1.05;font-weight:800;letter-spacing:-.02em}
+h2{margin:28px 0 10px;font-size:20px;font-weight:800}
+.btn{display:block;width:100%;min-height:52px;border-radius:16px;font-weight:700;font-size:17px;background:var(--rose);color:#fff}
+.sub{font-size:14px;color:var(--mut)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+#v-oggi{background:var(--hero);color:#fff}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+#sync{font-size:13px;opacity:.75}
+#ring{width:100%;max-width:300px;display:block;margin:18px auto 6px}
+#ring text{fill:#fff;font-family:Figtree,sans-serif}
+.figs{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin:14px 0}
+.fig{background:rgba(255,255,255,.12);border-radius:18px;padding:14px}
+.fig span{display:block;font-size:13px;opacity:.8}
+.fig b{display:block;font-size:22px;line-height:1.2;font-weight:800;margin:2px 0}
+#v-oggi .btn{background:#fff;color:#23272b}
+.link{display:block;width:100%;min-height:48px;margin-top:6px;font-weight:600;color:inherit;opacity:.9}
+.onb{display:grid;gap:10px;margin-top:10px}
+.onb input{background:#fff;color:#1c1f22}
+.disc{font-size:13px;opacity:.7;text-align:center;margin:18px 0 0}
+</style>
+<main class="view" id="v-oggi"><div class="pad">
+  <div class="head"><h1>Ciclo</h1><span id="sync">Caricamento…</span></div>
+  <svg id="ring" viewBox="0 0 300 300" role="img" aria-label="Anello del ciclo"></svg>
+  <div id="today-box"></div>
+  <form class="onb" id="onb" hidden>
+    <label for="o-date" style="font-weight:600">Quando è iniziato l'ultimo ciclo?</label>
+    <input type="date" id="o-date" required>
+    <button class="btn" type="submit">Inizia</button>
+    <span class="sub" style="color:inherit;opacity:.8;text-align:center">Oppure segna i giorni nel Calendario.</span>
+  </form>
+  <p class="disc">Le previsioni sono stime: non usarle come contraccettivo.</p>
+</div></main>
+
+<style>
+.mhead{display:flex;align-items:center;gap:4px}
+.mhead h1{flex:1;font-size:26px}
+.nav{width:44px;height:44px;border-radius:50%;font-size:24px;line-height:1;color:var(--mut)}
+.wd,.grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px}
+.wd{margin:14px 0 6px;font-size:13px;color:var(--mut);text-align:center;font-weight:600}
+.day{aspect-ratio:1;border-radius:50%;font-weight:600;font-size:16px;position:relative;display:grid;place-items:center}
+.day.out{visibility:hidden}
+.day.fut{color:var(--mut)}
+.day.p{background:var(--rose);color:#fff}
+.day.sp{box-shadow:inset 0 0 0 2px var(--rose)}
+.day.pp{box-shadow:inset 0 0 0 2px var(--rose);color:var(--rose);border-style:dashed}
+.day.f{background:var(--tealbg);color:var(--teal)}
+.day.o{background:var(--teal);color:#fff}
+.day.today{font-weight:800;text-decoration:underline;text-underline-offset:4px}
+.day.sel{outline:2.5px solid var(--ink);outline-offset:2px}
+.day.log::after{content:"";position:absolute;bottom:4px;width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.7}
+.hint{font-size:14px;color:var(--mut);margin:12px 0 0;min-height:1.5em;text-align:center}
+.hint.on{color:var(--rose);font-weight:600}
+.card{display:flex;align-items:center;gap:12px;background:var(--soft);border-radius:18px;padding:14px 16px;margin-top:14px}
+.card div{flex:1}
+.card b{display:block;font-size:17px}
+.card button{min-height:44px;padding:0 16px;border-radius:12px;background:var(--card);font-weight:700;font-size:15px}
+.pr{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.pr b{display:block}
+.pr .r{text-align:right}
+.key{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 14px;margin-top:10px;font-size:13px;color:var(--mut)}
+.key i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+</style>
+<main class="view" id="v-cal" hidden><div class="pad">
+  <div class="mhead">
+    <h1 id="c-title"></h1>
+    <button class="nav" id="c-prev" aria-label="Mese precedente">‹</button>
+    <button class="nav" id="c-next" aria-label="Mese successivo">›</button>
+  </div>
+  <div class="wd"><span>L</span><span>M</span><span>M</span><span>G</span><span>V</span><span>S</span><span>D</span></div>
+  <div class="grid" id="cal"></div>
+  <div class="key"><span><i style="background:var(--rose)"></i>Ciclo</span><span><i style="box-shadow:inset 0 0 0 2px var(--rose)"></i>Previsto</span><span><i style="background:var(--teal)"></i>Fertile</span></div>
+  <p class="hint" id="hint">Tocca un giorno per segnarlo come ciclo.</p>
+  <div class="card" id="selcard"></div>
+  <h2>Prossimi cicli</h2>
+  <div id="preds"></div>
+</div></main>
+
+<style>
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.stat{background:var(--soft);border-radius:18px;padding:14px}
+.stat b{display:block;font-size:30px;line-height:1.05;font-weight:800;color:var(--rose)}
+.stat span{font-size:13px;color:var(--mut)}
+.hr{display:grid;grid-template-columns:4.2em minmax(0,1fr) 4.6em;gap:10px;align-items:center;padding:7px 0;font-size:15px}
+.bar{height:10px;border-radius:5px;background:var(--line);position:relative;overflow:hidden}
+.bar i{position:absolute;inset:0 auto 0 0;background:var(--mut);opacity:.35;border-radius:5px}
+.bar u{position:absolute;inset:0 auto 0 0;background:var(--rose);border-radius:5px}
+.hr .r{text-align:right;font-weight:700}
+.list{background:var(--soft);border-radius:18px;overflow:hidden}
+.row{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:52px;padding:6px 16px;border-bottom:1px solid var(--line)}
+.row:last-child{border-bottom:0}
+.row input{width:5em;text-align:right;background:var(--card);padding:8px 10px}
+.row button{font-weight:600;color:var(--rose);min-height:44px}
+#imp{margin-top:10px;min-height:70px;font-size:14px}
+</style>
+<main class="view" id="v-stat" hidden><div class="pad">
+  <h1>Statistiche</h1>
+  <div class="stats" id="stats"></div>
+  <h2>Storico</h2>
+  <div id="hist"></div>
+  <h2>Impostazioni</h2>
+  <div class="list">
+    <div class="row"><label for="s-cyc">Durata ciclo predefinita</label><input type="number" id="s-cyc" min="18" max="60"></div>
+    <div class="row"><label for="s-per">Giorni di flusso predefiniti</label><input type="number" id="s-per" min="1" max="12"></div>
+  </div>
+  <p class="sub">Usati finché non registri due cicli; poi conta la media degli ultimi sei.</p>
+  <div class="list">
+    <div class="row"><span>Copia backup</span><button id="b-copy">Copia</button></div>
+    <div class="row"><span>Importa backup</span><button id="b-imp">Importa</button></div>
+    <div class="row"><span>Elimina tutti i dati</span><button id="b-del">Elimina</button></div>
+  </div>
+  <textarea id="imp" placeholder="Incolla qui il backup, poi tocca Importa"></textarea>
+  <p class="sub" id="b-msg">I tuoi dati sono privati: li vedi solo tu.</p>
+</div></main>
+
+<style>
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom,0px)}
+.tabs button{min-height:58px;display:grid;place-items:center;gap:2px;font-size:12px;font-weight:600;color:var(--mut);padding:6px 0}
+.tabs svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.tabs button[aria-current=page]{color:var(--rose)}
+</style>
+<nav class="tabs">
+  <button data-t="oggi" aria-current="page"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="4" r="2" fill="currentColor"/></svg>Oggi</button>
+  <button data-t="cal"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>Calendario</button>
+  <button data-t="stat"><svg viewBox="0 0 24 24"><path d="M5 20V12M12 20V5M19 20v-9"/></svg>Statistiche</button>
+</nav>
+
+<style>
+.back{position:fixed;inset:0;background:rgba(10,12,14,.45);opacity:0;pointer-events:none;transition:opacity .2s}
+.back.on{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;max-height:88%;overflow-y:auto;background:var(--bg);border-radius:24px 24px 0 0;padding:10px 20px calc(24px + env(safe-area-inset-bottom,0px));transform:translateY(105%);transition:transform .25s ease;max-width:560px;margin:0 auto}
+.sheet.on{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:0 auto 10px}
+.shead{display:flex;align-items:center;justify-content:space-between}
+.shead h2{margin:0}
+.shead button{min-height:44px;font-weight:700;color:var(--rose)}
+.lab{font-size:14px;font-weight:700;color:var(--mut);margin:20px 0 8px}
+.flow{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));background:var(--soft);border-radius:14px;padding:4px}
+.flow button{min-height:56px;border-radius:11px;font-size:12px;font-weight:600;display:grid;place-items:center;align-content:center;gap:3px;color:var(--mut)}
+.flow svg{width:18px;height:18px}
+.flow button[aria-pressed=true]{background:var(--card);color:var(--rose);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+details{background:var(--soft);border-radius:14px;margin-top:10px}
+summary{list-style:none;display:flex;justify-content:space-between;align-items:center;min-height:52px;padding:0 16px;font-weight:600;cursor:pointer}
+summary::-webkit-details-marker{display:none}
+summary span{color:var(--mut);font-weight:500;font-size:15px;text-align:right;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:60%}
+.opts{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);padding:0 8px 8px}
+.opts button{min-height:46px;text-align:left;padding:0 10px;border-radius:10px;display:flex;align-items:center;gap:10px;font-size:15px}
+.opts button::before{content:"";width:18px;height:18px;border-radius:50%;border:2px solid var(--line);flex:none}
+.opts button[aria-pressed=true]::before{background:var(--rose);border-color:var(--rose);box-shadow:inset 0 0 0 3px var(--soft)}
+#d-note{min-height:80px;resize:vertical;margin-top:10px}
+#d-clear{min-height:44px;margin-top:8px;color:var(--mut);font-size:14px;text-decoration:underline}
+</style>
+<div class="back" id="back"></div>
+<section class="sheet" id="sheet" role="dialog" aria-modal="true" aria-labelledby="d-title">
+  <div class="grab"></div>
+  <div class="shead"><h2 id="d-title">Oggi</h2><button id="d-close">Fatto</button></div>
+  <div class="lab">Flusso</div>
+  <div class="flow" id="flow"></div>
+  <details id="det-sym"><summary>Sintomi <span id="sum-sym">Nessuno</span></summary><div class="opts" id="sym"></div></details>
+  <details id="det-mood"><summary>Umore <span id="sum-mood">—</span></summary><div class="opts" id="mood"></div></details>
+  <textarea id="d-note" placeholder="Una nota sulla giornata"></textarea>
+  <button id="d-clear">Cancella questo giorno</button>
+</section>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const pd=s=>{const[a,b,c]=s.split('-').map(Number);return new Date(a,b-1,c)};
+const add=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
+const diff=(a,b)=>Math.round((pd(b)-pd(a))/864e5);
+const MESI=['gennaio','febbraio','marzo','aprile','maggio','giugno','luglio','agosto','settembre','ottobre','novembre','dicembre'];
+const GG=['dom','lun','mar','mer','gio','ven','sab'];
+const fmt=s=>{const d=pd(s);return d.getDate()+' '+MESI[d.getMonth()].slice(0,3)};
+const long=s=>{const d=pd(s);return GG[d.getDay()]+' '+d.getDate()+' '+MESI[d.getMonth()]};
+const gg=n=>n+(n===1?' giorno':' giorni');
+const FLOW=['Nessuno','Spotting','Leggero','Medio','Forte'];
+const SYM=['Crampi','Mal di testa','Gonfiore','Mal di schiena','Seno sensibile','Acne','Stanchezza','Nausea','Voglie','Insonnia'];
+const MOOD=['Serena','Energica','Sensibile','Irritabile','Giù','Ansiosa'];
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+const S={days:{},set:{cycle:28,period:5}};
+const LK='ciclo.v1';
+try{const j=JSON.parse(localStorage.getItem(LK)||'null');if(j){S.days=j.days||{};Object.assign(S.set,j.set||{})}}catch(e){}
+const saveLocal=()=>{try{localStorage.setItem(LK,JSON.stringify(S))}catch(e){}};
+
+let today=ymd(new Date()),sel=today,A=null;
+let view=new Date(pd(today).getFullYear(),pd(today).getMonth(),1);
+
+function analyze(){
+  const pdays=Object.keys(S.days).filter(k=>(S.days[k].flow||0)>=2).sort();
+  const runs=[];let prev=null,cur=null;
+  for(const k of pdays){if(!prev||diff(prev,k)>5){cur={s:k,e:k};runs.push(cur)}else cur.e=k;prev=k}
+  const starts=runs.map(r=>r.s);
+  const lens=[];for(let i=1;i<starts.length;i++)lens.push(diff(starts[i-1],starts[i]));
+  const good=lens.filter(l=>l>=18&&l<=60).slice(-6);
+  const avg=a=>Math.round(a.reduce((x,y)=>x+y,0)/a.length);
+  const cyc=good.length?avg(good):(+S.set.cycle||28);
+  const done=runs.filter(r=>r.e<today||diff(r.s,today)>=12).map(r=>diff(r.s,r.e)+1).slice(-6);
+  const per=done.length?avg(done):(+S.set.period||5);
+  const last=starts[starts.length-1]||null;
+  const r={runs,starts,lens,cyc,per,last,pred:{}};
+  if(!last)return r;
+  r.day=diff(last,today)+1;
+  r.next=ymd(add(pd(last),cyc));
+  r.ov=ymd(add(pd(last),cyc-14));
+  r.fs=ymd(add(pd(r.ov),-5));r.fe=ymd(add(pd(r.ov),1));
+  if(r.next<=today)r.late=diff(r.next,today);
+  const late=r.late!=null?pd(today):null;
+  for(let k=0;k<8;k++){
+    const s=k===0?pd(last):add(late||pd(last),(late?k-1:k)*cyc);
+    if(k>0)for(let i=0;i<per;i++){const d=ymd(add(s,i));if(d>=today)r.pred[d]='pp'}
+    const ov=add(s,cyc-14);
+    for(let i=-5;i<=1;i++){const d=ymd(add(ov,i));if(!r.pred[d])r.pred[d]=i===0?'o':'f'}
+  }
+  return r;
+}
+
+function phase(){
+  if(!A.last)return '';
+  if(A.late!=null)return A.late===0?'Ciclo atteso oggi':'In ritardo di '+gg(A.late);
+  const run=A.runs[A.runs.length-1];
+  if(today<=run.e||(S.days[today]?.flow||0)>=2)return 'Mestruazioni';
+  if(today===A.ov)return 'Ovulazione stimata';
+  if(today>=A.fs&&today<=A.fe)return 'Finestra fertile';
+  return today<A.fs?'Fase follicolare':'Fase luteale';
+}
+
+const pt=(a,r)=>[(150+r*Math.cos(a)).toFixed(2),(150+r*Math.sin(a)).toFixed(2)];
+const arc=(a0,a1,r)=>{const[x0,y0]=pt(a0,r),[x1,y1]=pt(a1,r);return 'M'+x0+' '+y0+'A'+r+' '+r+' 0 '+(a1-a0>Math.PI?1:0)+' 1 '+x1+' '+y1};
+
+function ring(){
+  const svg=$('#ring');
+  const C={p:'#ff6b5e',f:'#86b8f2',o:'#ffffff',n:'rgba(255,255,255,.24)',l:'#f3b27a'};
+  if(!A.last){
+    svg.innerHTML='<circle cx="150" cy="150" r="122" fill="none" stroke="rgba(255,255,255,.2)" stroke-width="20"/>'+
+      '<text x="150" y="150" text-anchor="middle" font-size="26" font-weight="800">Iniziamo</text>'+
+      '<text x="150" y="176" text-anchor="middle" font-size="14" opacity=".8">segna il tuo ultimo ciclo</text>';
+    return;
+  }
+  const L=Math.max(A.cyc,A.day),step=2*Math.PI/L,gap=Math.min(.05,step*.22),o=A.cyc-14;
+  let h='';
+  for(let i=1;i<=L;i++){
+    const t=i>A.cyc?'l':i<=A.per?'p':i===o?'o':(i>=o-5&&i<=o+1)?'f':'n';
+    const a0=-Math.PI/2+(i-1)*step+gap/2;
+    h+='<path d="'+arc(a0,a0+step-gap,122)+'" fill="none" stroke="'+C[t]+'" stroke-width="20"/>';
+  }
+  const[kx,ky]=pt(-Math.PI/2+(A.day-.5)*step,122);
+  h+='<circle cx="'+kx+'" cy="'+ky+'" r="16" fill="#fff" stroke="#23272b" stroke-width="4"/>'+
+    '<text x="150" y="124" text-anchor="middle" font-size="15" opacity=".8">giorno</text>'+
+    '<text x="150" y="180" text-anchor="middle" font-size="64" font-weight="800">'+A.day+'</text>'+
+    '<text x="150" y="208" text-anchor="middle" font-size="15" font-weight="600">'+esc(phase())+'</text>';
+  svg.innerHTML=h;
+}
+
+function todayBox(){
+  const b=$('#today-box'),onb=$('#onb');
+  if(!A.last){b.innerHTML='';onb.hidden=false;$('#o-date').max=today;return}
+  onb.hidden=true;
+  const n=diff(today,A.next);
+  const nx=n>0?'tra '+gg(n):n===0?'previsto oggi':'in ritardo';
+  const fw=A.fe<today?'conclusa':today>=A.fs?'in corso':'tra '+gg(diff(today,A.fs));
+  const inPer=(S.days[today]?.flow||0)>=2;
+  b.innerHTML='<div class="figs"><div class="fig"><span>Prossimo ciclo</span><b>'+fmt(A.next)+'</b><span>'+nx+'</span></div>'+
+    '<div class="fig"><span>Finestra fertile</span><b>'+fmt(A.fs)+'–'+fmt(A.fe).split(' ')[0]+'</b><span>'+fw+'</span></div></div>'+
+    (inPer?'':'<button class="btn" id="start">Il ciclo è iniziato oggi</button>')+
+    '<button class="link" id="logtoday">Come ti senti oggi?</button>';
+  const st=$('#start');if(st)st.onclick=()=>{setDay(today,{flow:3});toastMsg('')};
+  $('#logtoday').onclick=()=>openSheet(today);
+}
+
+// sheet controls, built once
+const drop=f=>'<svg viewBox="0 0 24 24"><path d="M12 3c3 4.5 6 7.8 6 11a6 6 0 0 1-12 0c0-3.2 3-6.5 6-11z" fill="'+(f?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" opacity="'+(f?1:.6)+'"/></svg>';
+$('#flow').innerHTML=FLOW.map((t,i)=>'<button data-v="'+i+'" aria-pressed="false">'+(i===0?'<svg viewBox="0 0 24 24"><path d="M6 12h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>':drop(i>=2))+t+'</button>').join('');
+$('#sym').innerHTML=SYM.map(t=>'<button data-v="'+t+'" aria-pressed="false">'+t+'</button>').join('');
+$('#mood').innerHTML=MOOD.map(t=>'<button data-v="'+t+'" aria-pressed="false">'+t+'</button>').join('');
+
+function renderSheet(){
+  const d=S.days[sel]||{};
+  $('#d-title').textContent=sel===today?'Oggi':long(sel);
+  document.querySelectorAll('#flow button').forEach(b=>b.setAttribute('aria-pressed',String(+b.dataset.v===(d.flow||0))));
+  document.querySelectorAll('#sym button').forEach(b=>b.setAttribute('aria-pressed',String((d.sym||[]).includes(b.dataset.v))));
+  document.querySelectorAll('#mood button').forEach(b=>b.setAttribute('aria-pressed',String(d.mood===b.dataset.v)));
+  $('#sum-sym').textContent=(d.sym||[]).length?d.sym.join(', '):'Nessuno';
+  $('#sum-mood').textContent=d.mood||'—';
+  const ta=$('#d-note');if(document.activeElement!==ta)ta.value=d.note||'';
+  $('#d-clear').hidden=!S.days[sel];
+}
+function openSheet(k){sel=k;renderSheet();cal();$('#det-sym').open=false;$('#det-mood').open=false;$('#back').classList.add('on');$('#sheet').classList.add('on')}
+function closeSheet(){$('#back').classList.remove('on');$('#sheet').classList.remove('on');$('#d-note').blur()}
+
+function cal(){
+  const m=MESI[view.getMonth()];
+  $('#c-title').textContent=m[0].toUpperCase()+m.slice(1)+(view.getFullYear()!==new Date().getFullYear()?' '+view.getFullYear():'');
+  const off=(view.getDay()+6)%7,n=new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
+  let h='';
+  for(let i=0;i<off;i++)h+='<span class="day out"></span>';
+  for(let i=1;i<=n;i++){
+    const k=ymd(new Date(view.getFullYear(),view.getMonth(),i)),d=S.days[k],c=['day'],fl=d?.flow||0;
+    if(fl>=2)c.push('p');else if(fl===1)c.push('sp');else if(A.pred[k])c.push(A.pred[k]);
+    if(k>today)c.push('fut');if(k===today)c.push('today');if(k===sel)c.push('sel');
+    if(d&&((d.sym||[]).length||d.mood||d.note))c.push('log');
+    h+='<button class="'+c.join(' ')+'" data-k="'+k+'" aria-label="'+i+' '+m+'">'+i+'</button>';
+  }
+  $('#cal').innerHTML=h;
+  // selected day card
+  const d=S.days[sel]||{},fl=d.flow||0,pr=A.pred[sel];
+  let st=fl>=2?'Ciclo · flusso '+FLOW[fl].toLowerCase():fl===1?'Spotting':pr==='pp'?'Ciclo previsto':pr==='o'?'Ovulazione stimata':pr==='f'?'Finestra fertile':'Nessuna registrazione';
+  const ns=(d.sym||[]).length;
+  const extra=[ns?ns+(ns===1?' sintomo':' sintomi'):'',d.mood||''].filter(Boolean).join(' · ');
+  $('#selcard').innerHTML='<div><b>'+esc(long(sel))+'</b><span class="sub">'+esc(st)+(extra?' · '+esc(extra):'')+'</span></div>'+(sel<=today?'<button id="sel-open">Dettagli</button>':'');
+  const so=$('#sel-open');if(so)so.onclick=()=>openSheet(sel);
+}
+
+function preds(){
+  const el=$('#preds');
+  if(!A.last){el.innerHTML='<p class="sub">Tocca nel calendario il primo giorno del tuo ultimo ciclo: segno i giorni di flusso e calcolo subito le previsioni.</p>';return}
+  const first=A.late!=null?pd(today):add(pd(A.last),A.cyc);
+  let h='';
+  for(let i=0;i<4;i++){
+    const s=add(first,i*A.cyc),e=add(s,A.per-1),ov=add(s,A.cyc-14),n=diff(today,ymd(s));
+    h+='<div class="pr"><div><b>'+fmt(ymd(s))+' – '+fmt(ymd(e))+'</b><span class="sub">'+(i===0&&A.late!=null?'in ritardo':n<=0?'oggi':'tra '+gg(n))+'</span></div>'+
+       '<div class="r"><b style="color:var(--teal)">'+fmt(ymd(add(ov,-5)))+' – '+fmt(ymd(add(ov,1)))+'</b><span class="sub">fertile</span></div></div>';
+  }
+  el.innerHTML=h+'<p class="sub">Ciclo di '+gg(A.cyc)+', '+A.per+' di flusso'+(A.lens.length?' (la tua media)':' (valori predefiniti finché non registri un secondo ciclo)')+'.</p>';
+}
+
+function stats(){
+  $('#stats').innerHTML='<div class="stat"><b>'+A.cyc+'</b><span>giorni di ciclo</span></div><div class="stat"><b>'+A.per+'</b><span>giorni di flusso</span></div><div class="stat"><b>'+A.runs.length+'</b><span>cicli registrati</span></div>';
+  if(!A.runs.length){$('#hist').innerHTML='<p class="sub">Ancora nessun ciclo registrato.</p>';return}
+  $('#hist').innerHTML=A.runs.map((r,i)=>{
+    const len=i<A.runs.length-1?diff(r.s,A.runs[i+1].s):null,pl=diff(r.s,r.e)+1,L=len??A.day;
+    return '<div class="hr"><span>'+fmt(r.s)+'</span><div class="bar"><i style="width:'+Math.min(100,L/45*100)+'%"></i><u style="width:'+Math.min(100,pl/45*100)+'%"></u></div><span class="r">'+(len?len+' gg':'in corso')+'</span></div>';
+  }).reverse().slice(0,12).join('');
+  $('#s-cyc').value=S.set.cycle;$('#s-per').value=S.set.period;
+}
+
+function render(){today=ymd(new Date());A=analyze();ring();todayBox();cal();preds();stats();if($('#sheet').classList.contains('on'))renderSheet()}
+
+// storage
+let db=null,uid=null;
+const status=t=>{$('#sync').textContent=t};
+const timers={};
+function put(id,v,wait){
+  if(!db)return;clearTimeout(timers[id]);
+  timers[id]=setTimeout(()=>{try{const r=db.doc('data/users/'+uid+'/'+id);Promise.resolve(v?r.set(JSON.parse(JSON.stringify(v))):r.delete()).catch(()=>status('Errore di sync'))}catch(e){status('Errore di sync')}},wait||150);
+}
+function setDay(k,patch,wait){
+  const d={...(S.days[k]||{}),...patch,date:k};
+  const empty=!(d.flow>0)&&!(d.sym||[]).length&&!d.mood&&!(d.note||'').trim();
+  if(empty)delete S.days[k];else S.days[k]=d;
+  saveLocal();put('d'+k,empty?null:d,wait);render();
+}
+function setSet(p){Object.assign(S.set,p);saveLocal();put('settings',{kind:'settings',...S.set});render()}
+
+async function remote(){
+  const off=()=>status('Sul dispositivo');
+  try{
+    if(!window.claude?.use){off();return}
+    const[d,u]=await Promise.all([window.claude.use('db'),window.claude.use('user')]);
+    if(!d||!u){off();return}
+    uid=await u.id();if(!uid){off();return}
+    db=d;
+    const t=setTimeout(off,10000);
+    let first=true;
+    db.collection('data/users/'+uid).onSnapshot(snap=>{
+      clearTimeout(t);
+      const cache=!!snap.metadata?.fromCache;
+      if(cache&&!snap.docs.length)return;
+      if(first&&!cache){
+        first=false;
+        if(!snap.docs.length){Object.values(S.days).forEach(v=>put('d'+v.date,v));put('settings',{kind:'settings',...S.set});status('Sincronizzato');return}
+      }
+      const days={};let set=null;
+      snap.docs.forEach(x=>{const v=x.data();if(!v)return;if(v.kind==='settings')set=v;else if(v.date)days[v.date]=v});
+      S.days=days;if(set){S.set.cycle=set.cycle||28;S.set.period=set.period||5}
+      saveLocal();render();status('Sincronizzato');
+    },()=>{clearTimeout(t);off()});
+  }catch(e){off()}
+}
+
+// tabs
+function tab(t){
+  ['oggi','cal','stat'].forEach(x=>{$('#v-'+x).hidden=x!==t});
+  document.querySelectorAll('.tabs button').forEach(b=>{if(b.dataset.t===t)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')});
+  try{localStorage.setItem('ciclo.tab',t)}catch(e){}
+}
+document.querySelector('.tabs').onclick=e=>{const b=e.target.closest('button');if(b)tab(b.dataset.t)};
+
+// calendar
+let tt=null;
+const toastMsg=t=>{const h=$('#hint');h.textContent=t||'Tocca un giorno per segnarlo come ciclo.';h.classList.toggle('on',!!t);clearTimeout(tt);if(t)tt=setTimeout(()=>toastMsg(''),4000)};
+$('#c-prev').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()-1,1);cal()};
+$('#c-next').onclick=()=>{view=new Date(view.getFullYear(),view.getMonth()+1,1);cal()};
+$('#cal').onclick=e=>{
+  const b=e.target.closest('.day[data-k]');if(!b)return;const k=b.dataset.k;sel=k;
+  if(k>today){cal();toastMsg('Nei giorni futuri vedi solo le previsioni.');return}
+  if((S.days[k]?.flow||0)>=2){setDay(k,{flow:0});toastMsg('Tolto il '+fmt(k));return}
+  const near=Object.keys(S.days).some(x=>(S.days[x].flow||0)>=2&&Math.abs(diff(x,k))<=6);
+  if(near){setDay(k,{flow:3});toastMsg('Segnato il '+fmt(k));return}
+  const per=A.per;let n=0;
+  for(let i=0;i<per;i++){const d=ymd(add(pd(k),i));if(d>today)break;if((S.days[d]?.flow||0)<2){S.days[d]={...(S.days[d]||{}),flow:3,date:d};put('d'+d,S.days[d])}n++}
+  saveLocal();render();toastMsg('Ciclo dal '+fmt(k)+': '+gg(n)+' segnati');
+};
+let sx=null;
+$('#cal').addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true});
+$('#cal').addEventListener('touchend',e=>{if(sx==null)return;const dx=e.changedTouches[0].clientX-sx;sx=null;if(Math.abs(dx)>60)(dx<0?$('#c-next'):$('#c-prev')).click()},{passive:true});
+
+// sheet
+$('#flow').onclick=e=>{const b=e.target.closest('button');if(b)setDay(sel,{flow:+b.dataset.v})};
+$('#sym').onclick=e=>{const b=e.target.closest('button');if(!b)return;const s=new Set(S.days[sel]?.sym||[]);s.has(b.dataset.v)?s.delete(b.dataset.v):s.add(b.dataset.v);setDay(sel,{sym:[...s]})};
+$('#mood').onclick=e=>{const b=e.target.closest('button');if(!b)return;setDay(sel,{mood:S.days[sel]?.mood===b.dataset.v?'':b.dataset.v})};
+$('#d-note').oninput=e=>setDay(sel,{note:e.target.value},700);
+$('#d-clear').onclick=()=>{delete S.days[sel];saveLocal();put('d'+sel,null);render();closeSheet()};
+$('#d-close').onclick=closeSheet;$('#back').onclick=closeSheet;
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeSheet()});
+
+// onboarding & settings
+$('#onb').onsubmit=e=>{
+  e.preventDefault();const s=$('#o-date').value;if(!s||s>today)return;
+  const per=+S.set.period||5;
+  for(let i=0;i<per;i++){const k=ymd(add(pd(s),i));if(k>today)break;S.days[k]={...(S.days[k]||{}),flow:3,date:k};put('d'+k,S.days[k])}
+  saveLocal();sel=s;const d=pd(s);view=new Date(d.getFullYear(),d.getMonth(),1);render();
+};
+$('#s-cyc').onchange=e=>setSet({cycle:Math.max(18,Math.min(60,+e.target.value||28))});
+$('#s-per').onchange=e=>setSet({period:Math.max(1,Math.min(12,+e.target.value||5))});
+const msg=t=>{$('#b-msg').textContent=t};
+$('#b-copy').onclick=async()=>{const j=JSON.stringify({app:'ciclo',v:1,...S});try{await navigator.clipboard.writeText(j);msg('Backup copiato: incollalo in una nota sicura.')}catch(e){$('#imp').value=j;msg('Copia non riuscita: il backup è nel riquadro, selezionalo e copialo.')}};
+$('#b-imp').onclick=()=>{
+  try{const j=JSON.parse($('#imp').value);if(!j||typeof j.days!=='object')throw 0;
+    let n=0;for(const[k,v]of Object.entries(j.days)){if(!/^\d{4}-\d\d-\d\d$/.test(k)||typeof v!=='object')continue;const d={date:k,flow:Math.max(0,Math.min(4,+v.flow||0)),sym:Array.isArray(v.sym)?v.sym.filter(x=>SYM.includes(x)):[],mood:MOOD.includes(v.mood)?v.mood:'',note:String(v.note||'').slice(0,2000)};S.days[k]=d;put('d'+k,d,10);n++}
+    if(j.set){S.set.cycle=+j.set.cycle||S.set.cycle;S.set.period=+j.set.period||S.set.period;put('settings',{kind:'settings',...S.set})}
+    saveLocal();render();$('#imp').value='';msg(gg(n)+' importati.');
+  }catch(e){msg('Incolla prima un backup valido nel riquadro qui sotto.')}
+};
+let delArm=null;
+$('#b-del').onclick=()=>{
+  if(!delArm){$('#b-del').textContent='Conferma';msg('Tocca di nuovo Conferma per eliminare tutto: non si può annullare.');delArm=setTimeout(()=>{delArm=null;$('#b-del').textContent='Elimina';msg('')},5000);return}
+  clearTimeout(delArm);delArm=null;$('#b-del').textContent='Elimina';
+  Object.keys(S.days).forEach(k=>put('d'+k,null,10));S.days={};S.set={cycle:28,period:5};put('settings',{kind:'settings',...S.set});saveLocal();sel=today;render();msg('Dati eliminati.');
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&ymd(new Date())!==today)render()});
+
+let t0='oggi';try{t0=localStorage.getItem('ciclo.tab')||'oggi'}catch(e){}
+tab(['oggi','cal','stat'].includes(t0)?t0:'oggi');
+render();
+remote();
+}
+</script>
+</body>
+</html>
